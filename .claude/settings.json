@@ -1,0 +1,24 @@
+{
+  "env": {
+    "CLAUDE_CODE_EXTRA_BODY": "{\"thinking\":{\"type\":\"adaptive\",\"display\":\"summarized\"}}"
+  },
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Grep",
+      "Glob",
+      "Edit(/.claude/skills/backend-nestjs/**)",
+      "Edit(/.claude/skills/repo-jira/**)",
+      "Bash(git config *)",
+      "Bash(set -e)",
+      "Bash(rm -rf .git)",
+      "Bash(git init *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ]
+  },
+  "showThinkingSummaries": true
+}
