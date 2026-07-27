@@ -22,14 +22,14 @@ Edit `src/app/page.tsx`; the page hot-reloads on save.
 
 ## Scripts
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Dev server on :4200 |
-| `npm run build` | Production build |
-| `npm start` | Serve the production build on :4200 |
-| `npm run lint` | ESLint (`eslint-config-next`) |
-| `npm test` | Unit tests (Jest + React Testing Library) |
-| `npm run test:watch` | Tests in watch mode |
+| Command              | Purpose                                   |
+| -------------------- | ----------------------------------------- |
+| `npm run dev`        | Dev server on :4200                       |
+| `npm run build`      | Production build                          |
+| `npm start`          | Serve the production build on :4200       |
+| `npm run lint`       | ESLint (`eslint-config-next`)             |
+| `npm test`           | Unit tests (Jest + React Testing Library) |
+| `npm run test:watch` | Tests in watch mode                       |
 
 ## Project Structure
 
@@ -43,9 +43,14 @@ src/
 ```
 
 New routes are folders under `src/app/` with a `page.tsx`. Shared UI goes in
-`src/components/` (see the `/new-component` command). Data access that talks to
-the backend should live in a small typed module, using types generated from the
-backend's OpenAPI spec rather than hand-written interfaces.
+`src/components/` (create it when you add your first shared component; it does
+not exist yet).
+
+Data access that talks to the backend should live in a small typed module. Today
+the response shape is hand-mirrored: `HelloResponse` is declared in
+`backend/src/app.service.ts` and copied into `src/app/page.tsx`, so a backend
+change has to be applied here by hand. Generating these types from an OpenAPI
+spec would remove that duplication, but the backend does not expose one yet.
 
 ## Deploy on Vercel
 
