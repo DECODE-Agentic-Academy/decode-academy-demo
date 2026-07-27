@@ -33,14 +33,22 @@ frontend/         Next.js 16 + React 19, port 4200, its own package.json + node_
 
 Two consequences that trip people up:
 
-- Run `npm install` **separately inside each app**. A root `npm install` only installs
-  the git-hook tooling.
+- There are **three** `package.json` files and each is installed separately. Run
+  `npm install` inside each app, and run it at the root too. The root install is
+  **mandatory, not a convenience**: its `prepare` script is what sets `core.hooksPath` to
+  `.husky/_`. Skip it and both hooks are simply absent, so any commit message shape is
+  accepted and staged files are never linted. The failure is silent locally and only
+  surfaces when the `conventions` job fails on the PR. Verify with
+  `git config core.hooksPath`.
 - Run app commands from inside that app's directory (`cd backend`, `cd frontend`). This
   matters for ESLint especially, whose config and plugins resolve from the app's own
   `node_modules`.
 
 Node version comes from `.nvmrc` (currently **24**). CI reads that same file, so bump it
-there and CI follows.
+there and CI follows. Use `nvm use`, which reads `.nvmrc` and needs no version argument;
+avoid `nvm install --lts`, which installs whatever LTS happens to be current. The hard
+floor is **v20.9.0**, declared by `next` in its `engines` field, and all three
+`package.json` files now carry that same `engines` constraint so npm warns on a mismatch.
 
 ## Common commands
 
