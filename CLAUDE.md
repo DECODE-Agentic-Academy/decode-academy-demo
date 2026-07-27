@@ -111,7 +111,7 @@ Copy the templates, then fill in values. Both real files are gitignored.
 | App      | Template                | Real file             | Variables                                                                            |
 | -------- | ----------------------- | --------------------- | ------------------------------------------------------------------------------------ |
 | Backend  | `backend/.env.example`  | `backend/.env`        | `PORT` (default 3000), `FRONTEND_URL` (CORS origin, default `http://localhost:4200`) |
-| Frontend | `frontend/.env.example` | `frontend/.env.local` | `BACKEND_URL` (default `http://localhost:3000`), `GEMINI_API_KEY` (not yet used)     |
+| Frontend | `frontend/.env.example` | `frontend/.env.local` | `BACKEND_URL` (default `http://localhost:3000`)                                      |
 
 Both apps run on their defaults with no `.env` at all, so a missing file is not an error.
 
@@ -123,9 +123,6 @@ into the browser bundle and is therefore public forever.
 
 There is **no config validation**: `ConfigModule` is registered without a
 `validationSchema`, so a missing variable surfaces at first use rather than at boot.
-
-`frontend/.env.example` warns that a Gemini key may start with `AQ.` rather than `AIza`.
-That is valid. Do not reformat or "fix" it.
 
 ## What is in `.claude/`
 
@@ -205,12 +202,12 @@ To enable it, run `npx prettier --write .` once, commit the result, then uncomme
 Treat these as planned, not available. This section exists so you do not build on
 something that is not there.
 
-- **The frontend `/api/chat` route handler.** `GEMINI_API_KEY` in
-  `frontend/.env.example` exists for it, but nothing reads that variable and no route
-  handler exists. Related: `@google/genai` is present in `frontend/node_modules` while
-  being absent from `package.json` and the lockfile, so it is a leftover install rather
-  than a declared dependency and `npm ci` will remove it. Declare it properly when you
-  actually build the route.
+- **The frontend `/api/chat` route handler.** No route handler exists, and the env
+  template deliberately declares no model-provider key. Add whichever variable your
+  provider needs when you build the route, server-side only and never behind
+  `NEXT_PUBLIC_`. Related: `@google/genai` was once present in `frontend/node_modules`
+  while absent from `package.json`, so a clean install removes it. Declare any SDK
+  properly rather than relying on a leftover install.
 - **Generated API types.** No OpenAPI spec, so `HelloResponse` is hand-mirrored between
   the two apps as described under Architecture.
 - **Config validation.** No `validationSchema` on `ConfigModule`.

@@ -169,7 +169,7 @@ Neither app has a `typecheck` script. `npm run build` is the typecheck, because 
 | App      | Template                | Your local file       | Variables                                                                |
 | -------- | ----------------------- | --------------------- | ------------------------------------------------------------------------ |
 | Backend  | `backend/.env.example`  | `backend/.env`        | `PORT` (3000), `FRONTEND_URL` (CORS origin, `http://localhost:4200`)     |
-| Frontend | `frontend/.env.example` | `frontend/.env.local` | `BACKEND_URL` (`http://localhost:3000`), `GEMINI_API_KEY` (not used yet) |
+| Frontend | `frontend/.env.example` | `frontend/.env.local` | `BACKEND_URL` (`http://localhost:3000`)                                  |
 
 Note the filename difference: Nest reads `.env`, Next.js reads `.env.local`. Both are
 gitignored and must never be committed. Only the `.env.example` templates are.
@@ -378,8 +378,9 @@ Things this boilerplate deliberately does not decide for you:
   `backend/src/app.service.ts` and copied by hand into `frontend/src/app/page.tsx`.
   Changing the response shape means editing both. Generating types from an OpenAPI spec is
   the better answer once you have real endpoints.
-- **A chat feature.** `GEMINI_API_KEY` exists in `frontend/.env.example` for a planned
-  `/api/chat` route, but no code reads it yet.
+- **A chat feature.** There is no `/api/chat` route yet, and the env template ships no
+  model-provider key. Add the variable your provider needs when you build the route,
+  server-side only.
 
 [`CLAUDE.md`](CLAUDE.md) has the deeper architectural notes: why the ports are what they
 are, how the request flows through the Server Component, and what else is not built yet.
