@@ -64,6 +64,51 @@ thing to notice: the frontend handles the failure rather than pretending it cann
 | npm     | 10+                                       | Ships with Node 24                                          |
 | git     | any recent                                |                                                             |
 
+The hard floor is **v20.9.0**, which is what `next` declares in `engines`. All three
+`package.json` files carry that constraint, so npm warns with `EBADENGINE` if you are below
+it.
+
+**Check in a terminal you opened yourself**, not through an editor extension or an AI
+assistant:
+
+```bash
+node --version
+npm --version
+```
+
+If that says `command not found`, you have no Node and nothing below will work. Note that
+Claude Code can be installed without a system Node and carries its own bundled runtime, so
+a version check that succeeds _inside_ the assistant can still mean your own terminal has
+nothing. The terminal you type in is the one that counts.
+
+### Installing Node on macOS or Linux
+
+Use [nvm](https://github.com/nvm-sh/nvm), which reads `.nvmrc`:
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+# reopen the terminal, then from the repo root:
+nvm install    # reads .nvmrc
+nvm use        # reads .nvmrc
+```
+
+### Installing Node on Windows
+
+`nvm` is macOS/Linux only. Use [fnm](https://github.com/Schniz/fnm), which also reads
+`.nvmrc`:
+
+```powershell
+winget install Schniz.fnm
+# reopen the terminal, then from the repo root:
+fnm install
+fnm use
+```
+
+Add fnm's [shell hook](https://github.com/Schniz/fnm#shell-setup) so the version switches
+per directory. Alternatives: [nvm-windows](https://github.com/coreybutler/nvm-windows)
+(does not read `.nvmrc`, so pass `24` explicitly), `winget install OpenJS.NodeJS.LTS` for a
+plain install with no switching, or WSL2 plus the macOS/Linux steps inside it.
+
 ## Quick start
 
 This is a **multi-app repo**, not an npm-workspaces monorepo. There are three
@@ -166,10 +211,10 @@ Neither app has a `typecheck` script. `npm run build` is the typecheck, because 
 
 ## Environment variables
 
-| App      | Template                | Your local file       | Variables                                                                |
-| -------- | ----------------------- | --------------------- | ------------------------------------------------------------------------ |
-| Backend  | `backend/.env.example`  | `backend/.env`        | `PORT` (3000), `FRONTEND_URL` (CORS origin, `http://localhost:4200`)     |
-| Frontend | `frontend/.env.example` | `frontend/.env.local` | `BACKEND_URL` (`http://localhost:3000`)                                  |
+| App      | Template                | Your local file       | Variables                                                            |
+| -------- | ----------------------- | --------------------- | -------------------------------------------------------------------- |
+| Backend  | `backend/.env.example`  | `backend/.env`        | `PORT` (3000), `FRONTEND_URL` (CORS origin, `http://localhost:4200`) |
+| Frontend | `frontend/.env.example` | `frontend/.env.local` | `BACKEND_URL` (`http://localhost:3000`)                              |
 
 Note the filename difference: Nest reads `.env`, Next.js reads `.env.local`. Both are
 gitignored and must never be committed. Only the `.env.example` templates are.
@@ -358,13 +403,16 @@ for the two supported setups and their trade-offs.
 
 ## Gotchas
 
-| Symptom                                          | Cause                                                                                                                         |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `http://localhost:3000/` returns 404             | Correct. A global `api` prefix means the route is `/api/hello`. The prefix is set once in `backend/src/main.ts`               |
-| Page says "Could not reach the API"              | The backend is not running, or not on 3000                                                                                    |
-| Commits go through with no lint or message check | You skipped the root `npm install`, so the hooks were never installed                                                         |
-| ESLint cannot find its config                    | You ran it from the repo root. Each app's ESLint runs from that app's directory                                               |
-| Ports look backwards                             | They are asymmetric on purpose: backend **3000**, frontend **4200**. Both are wired into code and config, so do not swap them |
+| Symptom                                                   | Cause                                                                                                                                                |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `http://localhost:3000/` returns 404                      | Correct. A global `api` prefix means the route is `/api/hello`. The prefix is set once in `backend/src/main.ts`                                      |
+| Page says "Could not reach the API"                       | The backend is not running, or not on 3000                                                                                                           |
+| `node: command not found`, but it worked via the AI agent | Claude Code can ship its own bundled Node, which your terminal does not see. Install Node yourself, see [Prerequisites](#prerequisites)              |
+| Servers die as soon as the AI assistant finishes          | Expected. Processes an assistant starts belong to its session. Start `npm run start:dev` and `npm run dev` in your own terminals and leave them open |
+| Commits go through with no lint or message check          | You skipped the root `npm install`, so the hooks were never installed. Check with `git config core.hooksPath`, which should print `.husky/_`         |
+| ESLint cannot find its config                             | You ran it from the repo root. Each app's ESLint runs from that app's directory                                                                      |
+| Ports look backwards                                      | They are asymmetric on purpose: backend **3000**, frontend **4200**. Both are wired into code and config, so do not swap them                        |
+| Port already in use                                       | A dev server from an earlier session. `lsof -nP -iTCP:3000 -sTCP:LISTEN` on macOS/Linux, `netstat -ano \| findstr :3000` on Windows                  |
 
 ## Where to go from here
 
