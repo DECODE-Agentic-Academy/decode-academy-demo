@@ -151,7 +151,7 @@ message fetched from the API.
 
 ```bash
 curl http://localhost:3000/api/hello
-# {"message":"Welcome friend, hello from the NestJS API 👋"}
+# {"message":"Backend here. I woke up just for you, and now I go back to sleep 😴"}
 ```
 
 Note the `/api` part. `http://localhost:3000/` on its own returns **404**, and that is
@@ -479,7 +479,7 @@ Deploy, then check the backend through its public route:
 
 ```bash
 curl https://your-project.vercel.app/api/backend/hello
-# {"message":"Welcome friend, hello from the NestJS API 👋"}
+# {"message":"Backend here. I woke up just for you, and now I go back to sleep 😴"}
 ```
 
 Then open the site itself. The home page should show that same greeting, this time fetched

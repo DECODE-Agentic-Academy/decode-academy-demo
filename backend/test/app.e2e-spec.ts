@@ -20,10 +20,10 @@ describe('AppController (e2e)', () => {
   });
 
   it('/api/hello (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/api/hello')
-      .expect(200)
-      .expect({ message: 'Welcome friend, hello from the NestJS API 👋' });
+    return request(app.getHttpServer()).get('/api/hello').expect(200).expect({
+      message:
+        'Backend here. I woke up just for you, and now I go back to sleep 😴',
+    });
   });
 
   afterEach(async () => {
