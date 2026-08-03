@@ -169,7 +169,6 @@ backend/                  NestJS 11 API on :3000
     app.controller.spec.ts
   test/                   Supertest e2e specs
   .env.example
-  vercel.json             Pins the Vercel framework preset to NestJS
 
 frontend/                 Next.js 16 (App Router) + React 19 on :4200
   src/app/
@@ -178,11 +177,11 @@ frontend/                 Next.js 16 (App Router) + React 19 on :4200
     page.test.tsx         React Testing Library example
     globals.css           Tailwind v4 entry
   .env.example
-  vercel.json             Pins the Vercel framework preset to Next.js
 
 .claude/                  Claude Code skills, agents and permissions
 .github/workflows/ci.yml  Backend, frontend and commit-convention jobs
 .husky/                   pre-commit and commit-msg hooks
+vercel.json               Both apps as two Vercel services: roots, routing, binding
 CLAUDE.md                 Deeper architecture notes (also read by Claude Code)
 ```
 
@@ -374,18 +373,70 @@ Prettier config and it would fail on a fresh clone. To turn it on, run
 
 ## Deploying to Vercel
 
-Both apps run on Vercel's free **Hobby** plan as **two separate projects created from this
-one repository**, told apart by their **Root Directory** setting. Neither app needs a code
-change: Vercel builds each for its own runtime.
+Both apps deploy as **one Vercel project containing two services**, configured entirely by the
+[`vercel.json`](vercel.json) in the repository root. Neither app needs a code change.
 
-Each app ships a tiny `vercel.json` ([backend](backend/vercel.json),
-[frontend](frontend/vercel.json)) that pins one thing: which framework it is. Vercel can
-normally work that out on its own, but when it guesses wrong it falls back to treating the app
-as a static site and the build dies with `No Output Directory named "public" found`. Pinning
-removes the guess.
+This is Vercel's **Services** model: each service builds independently, and one top-level
+route table decides which service handles each request. Two properties of it are worth naming,
+because between them they remove the most common ways a deploy of a repo shaped like this one
+breaks:
 
-> **Hobby is licensed for non-commercial use.** That covers an academy project and your
-> portfolio. Real client work needs a paid plan.
+- **`root` lives in the config, not the dashboard.** There is no Root Directory setting to
+  forget, and no drift between whoever created the project and whoever inherits it.
+- **Both services share one domain.** So there is no CORS to configure, and no ordering
+  problem where each app needs the other's URL before either one exists.
+
+> **On plans:** services are billed as ordinary Functions, on Active CPU and invocations,
+> which Hobby's included credits cover. Hobby itself stays licensed for non-commercial use, so
+> an academy project and a portfolio are fine while client work is not.
+
+### How a request finds its service
+
+The `rewrites` block is evaluated in order and the first match wins, so the specific rule sits
+above the catch-all:
+
+| Request                  | Goes to  | The app itself sees |
+| ------------------------ | -------- | ------------------- |
+| `GET /`                  | frontend | `/`                 |
+| `GET /api/backend/hello` | backend  | `/api/hello`        |
+| `GET /api/chat`          | frontend | `/api/chat`         |
+
+That third row is the reason the backend sits under `/api/backend/` rather than plain `/api/`:
+it leaves the rest of `/api/*` free for Next.js route handlers you add later, such as the
+planned `/api/chat`.
+
+The second row is the one to understand properly. **Vercel hands a service the original
+request path**, without stripping the part that matched, so the backend would receive
+`/api/backend/hello` verbatim. Nest sets a global `api` prefix and therefore only answers
+`/api/hello`, and the call would 404. The `request.path` transform in the backend service
+rewrites the path its code reads, turning `/api/backend/hello` into `/api/hello`. This is why
+`main.ts` needs no change and the route works the same locally and deployed.
+
+### How the frontend reaches the backend
+
+Not through the public route above. The frontend service declares a **binding** to the backend
+service, and Vercel generates `BACKEND_URL` and injects it at runtime:
+
+```jsonc
+"bindings": [
+  { "type": "service", "service": "backend", "format": "url", "env": "BACKEND_URL" }
+]
+```
+
+Three things follow, and the first one catches people out:
+
+- **Do not set `BACKEND_URL` yourself on Vercel.** Vercel generates it. A hand-set value would
+  only override a correct one.
+- The value is **deployment-aware**, so a preview deployment's frontend calls that same
+  preview's backend rather than production's.
+- The call travels Vercel's internal network, skipping the public route table entirely. No
+  CORS, and no round trip out to the internet and back.
+
+`BACKEND_URL` still exists in `frontend/.env.example` because local development needs it:
+there, the two apps really are two processes on two ports.
+
+Bindings resolve **at runtime only**, never during a build. That fits this app, whose home page
+renders on demand, but it does mean build-time code cannot read one.
 
 ### What the backend turns into
 
@@ -407,99 +458,74 @@ That is a real change in execution model, and worth understanding before you bui
 So no in-memory caches, no interval schedulers, no SQLite file on disk. Persistent state
 belongs in a hosted database, and both Neon and Supabase have free tiers.
 
-### 1. Deploy the backend
+### Deploying it
 
-At [vercel.com/new](https://vercel.com/new), import your repository and set:
-
-| Setting                   | Value                                                |
-| ------------------------- | ---------------------------------------------------- |
-| **Project Name**          | something like `your-project-api`                    |
-| **Root Directory**        | `backend`, and this one is not optional              |
-| **Framework Preset**      | **NestJS**                                           |
-| **Build and Output**      | leave every field empty, especially Output Directory |
-| **Environment Variables** | `FRONTEND_URL` = `http://localhost:4200` for now     |
-
-**Root Directory is the setting people miss.** Left at the repository root, Vercel reads the
-root `package.json`, which holds only Husky and commitlint and declares no framework. It then
-has nothing to build and fails looking for a `public/` folder. Setting it to `backend` is
-also what makes `backend/vercel.json` get read at all, since that file is resolved relative
-to the Root Directory.
-
-Deploy, then check it from your own terminal:
-
-```bash
-curl https://your-project-api.vercel.app/api/hello
-# {"message":"Welcome friend, hello from the NestJS API 👋"}
-```
-
-Mind the `/api`. The domain root returns **404** in production for the same reason it does
-locally, and that is still correct rather than broken.
-
-### 2. Deploy the frontend
-
-Hit **Add New Project** and import the **same repository** a second time:
+One project, so there is one thing to create. At [vercel.com/new](https://vercel.com/new),
+import your repository and change essentially nothing:
 
 | Setting                   | Value                                                  |
 | ------------------------- | ------------------------------------------------------ |
-| **Project Name**          | something like `your-project-web`                      |
-| **Root Directory**        | `frontend`, again not optional                         |
-| **Framework Preset**      | **Next.js**                                            |
+| **Project Name**          | whatever you like                                      |
+| **Root Directory**        | leave at the repository root, where `vercel.json` sits |
+| **Framework Preset**      | leave alone, each service declares its own             |
 | **Build and Output**      | leave every field empty                                |
-| **Environment Variables** | `BACKEND_URL` = the URL from step 1, no trailing slash |
+| **Environment Variables** | none needed, `BACKEND_URL` comes from the binding      |
 
-Deploy and open the site. You should see the same greeting you get locally, this time
-fetched across the internet.
+**Root Directory must stay at the repository root here.** `vercel.json` is read relative to
+it, so pointing it at `backend/` or `frontend/` hides the file that defines the services, and
+Vercel falls back to treating the repo as a plain static site.
 
-The home page is rendered on demand rather than at build time, so `BACKEND_URL` is read on
-every request. A wrong value shows up as the "Could not reach the API" message, not as a
-failed build.
+Deploy, then check the backend through its public route:
 
-### 3. Close the loop
+```bash
+curl https://your-project.vercel.app/api/backend/hello
+# {"message":"Welcome friend, hello from the NestJS API 👋"}
+```
 
-The backend's `FRONTEND_URL` still says localhost. Set it to the frontend's production URL,
-then **redeploy the backend**: environment variables only apply to deployments created
-after the change, so editing one alone changes nothing.
-
-Today this is about correctness rather than function, since the page fetches server-side
-and no CORS check takes place. It starts mattering the moment you add your first
-client-side fetch.
+Then open the site itself. The home page should show that same greeting, this time fetched
+over the internal binding rather than through the URL above.
 
 ### From the CLI instead
 
 ```bash
 npm i -g vercel
-cd backend && vercel link && vercel --prod     # then the same from frontend/
+vercel link && vercel --prod
 ```
 
-`vercel dev` runs an app the way production does, which helps when debugging something
-deployment-specific. It does not replace `npm run start:dev` and `npm run dev`, which stay
-the everyday commands.
+Run these from the **repository root**, not from inside an app, because that is where
+`vercel.json` lives.
 
-### Stopping every push from building both projects
+`vercel dev` is more useful here than it was with separate projects: it runs **both services
+together** and injects the binding variables the same way production does, making it the
+closest local mirror of a real deployment. Add `-L` to run entirely locally without
+authenticating against Vercel. It still does not replace `npm run start:dev` and
+`npm run dev`, which remain the everyday commands.
 
-Two projects watching one repository means a backend-only commit rebuilds the frontend as
-well. Harmless, but it spends your build minutes. In each project, under **Settings** →
-**Git** → **Ignored Build Step**, pick `Custom` and enter:
+### Skipping work on a push
 
-```bash
-git diff --quiet HEAD^ HEAD ./
+Both services build on every push, including a commit that only touched one of them. Each
+service accepts its own `ignoreCommand`, so you can skip the ones that did not change:
+
+```jsonc
+"backend": { "root": "backend", "ignoreCommand": "git diff --quiet HEAD^ HEAD ./" }
 ```
 
-`./` resolves against that project's Root Directory. Exit code 0 skips the build, and
-`--quiet` exits 0 precisely when nothing under that directory changed.
+Exit code 0 skips that service's build, and `--quiet` exits 0 precisely when nothing under
+its `root` changed. Left out of the committed config on purpose, since it trades a little
+build time for a sharp edge on the first commit of a branch, where `HEAD^` may not resolve.
 
 ### Deployment gotchas
 
-| Symptom                                              | Cause                                                                                                                 |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `No Output Directory named "public" found`           | Vercel thinks the app is a static site. Either Root Directory is not `backend`, or the Framework Preset is not NestJS |
-| Deployed URL root returns 404                        | Correct. The global `api` prefix means the route is `/api/hello`                                                      |
-| Page says "Could not reach the API"                  | `BACKEND_URL` is unset, has a trailing slash, or points at a preview URL that no longer exists                        |
-| Changed an environment variable, nothing happened    | They apply to new deployments only. Redeploy                                                                          |
-| CORS errors once you add a client-side fetch         | `FRONTEND_URL` holds one origin, and every preview deployment gets a different URL                                    |
-| First request after a quiet spell is slow            | Cold start. Expected on a function; Fluid compute softens it but does not remove it                                   |
-| Build fails on the function size limit               | 250 MB per function. Check that build-only packages sit in `devDependencies`, not `dependencies`                      |
-| Deployment uses a different Node version than you do | `engines.node` is `>=20.9.0`, which Vercel resolves to the latest **24.x**, matching [`.nvmrc`](.nvmrc)               |
+| Symptom                                              | Cause                                                                                                                              |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `No Output Directory named "public" found`           | `vercel.json` was never read, so Vercel sees a static site. Root Directory is not the repository root                              |
+| `/api/backend/hello` returns 404                     | The `request.path` transform is missing or its capture group is off, so Nest is being asked for a path its `api` prefix never owns |
+| `/api/hello` returns 404 on the deployed domain      | Correct. Only `/api/backend/*` reaches the backend; the rest of `/api/*` belongs to the frontend                                   |
+| Page says "Could not reach the API"                  | The binding is missing from the frontend service, or a hand-set `BACKEND_URL` is overriding the generated one                      |
+| Changed an environment variable, nothing happened    | They apply to new deployments only. Redeploy                                                                                       |
+| First request after a quiet spell is slow            | Cold start. Expected on a function; Fluid compute softens it but does not remove it                                                |
+| Build fails on the function size limit               | 250 MB per service. Check that build-only packages sit in `devDependencies`, not `dependencies`                                    |
+| Deployment uses a different Node version than you do | `engines.node` is `>=20.9.0`, which Vercel resolves to the latest **24.x**, matching [`.nvmrc`](.nvmrc)                            |
 
 ## Working with Claude Code
 
