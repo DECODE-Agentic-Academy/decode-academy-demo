@@ -11,6 +11,9 @@ export interface HelloResponse {
 @Injectable()
 export class AppService {
   getHello(): HelloResponse {
-    return { message: 'Welcome friend, hello from the NestJS API 👋' };
+    return {
+      message:
+        'The backend is awake, caffeinated, and mildly suspicious of the frontend ☕',
+    };
   }
 }
