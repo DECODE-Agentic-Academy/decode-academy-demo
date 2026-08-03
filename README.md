@@ -169,6 +169,7 @@ backend/                  NestJS 11 API on :3000
     app.controller.spec.ts
   test/                   Supertest e2e specs
   .env.example
+  vercel.json             Pins the Vercel framework preset to NestJS
 
 frontend/                 Next.js 16 (App Router) + React 19 on :4200
   src/app/
@@ -177,6 +178,7 @@ frontend/                 Next.js 16 (App Router) + React 19 on :4200
     page.test.tsx         React Testing Library example
     globals.css           Tailwind v4 entry
   .env.example
+  vercel.json             Pins the Vercel framework preset to Next.js
 
 .claude/                  Claude Code skills, agents and permissions
 .github/workflows/ci.yml  Backend, frontend and commit-convention jobs
@@ -369,6 +371,135 @@ The Node version comes from `.nvmrc`, so bump it there and CI follows.
 A repo-wide `prettier --check` step exists but is commented out: 55 files predate the
 Prettier config and it would fail on a fresh clone. To turn it on, run
 `npx prettier --write .` once, commit that, then uncomment the step.
+
+## Deploying to Vercel
+
+Both apps run on Vercel's free **Hobby** plan as **two separate projects created from this
+one repository**, told apart by their **Root Directory** setting. Neither app needs a code
+change: Vercel builds each for its own runtime.
+
+Each app ships a tiny `vercel.json` ([backend](backend/vercel.json),
+[frontend](frontend/vercel.json)) that pins one thing: which framework it is. Vercel can
+normally work that out on its own, but when it guesses wrong it falls back to treating the app
+as a static site and the build dies with `No Output Directory named "public" found`. Pinning
+removes the guess.
+
+> **Hobby is licensed for non-commercial use.** That covers an academy project and your
+> portfolio. Real client work needs a paid plan.
+
+### What the backend turns into
+
+The whole NestJS app is bundled into **one Vercel Function**. Vercel finds the entrypoint by
+filename, and `backend/src/main.ts` already matches, so `bootstrap()` and `app.listen()`
+stay exactly as they are. The port is ignored in production, where requests reach the
+function through Vercel's own routing.
+
+That is a real change in execution model, and worth understanding before you build on it:
+
+| Locally (`npm run start:dev`)      | On Vercel                                         |
+| ---------------------------------- | ------------------------------------------------- |
+| One long-lived process             | A function, started on demand and frozen again    |
+| In-memory state outlives a request | It does not. Treat every request as a fresh start |
+| WebSockets and Nest gateways work  | Not supported                                     |
+| `setInterval`, queues, workers     | Not supported. Vercel Cron covers scheduled work  |
+| Writable filesystem                | Read-only apart from `/tmp`                       |
+
+So no in-memory caches, no interval schedulers, no SQLite file on disk. Persistent state
+belongs in a hosted database, and both Neon and Supabase have free tiers.
+
+### 1. Deploy the backend
+
+At [vercel.com/new](https://vercel.com/new), import your repository and set:
+
+| Setting                   | Value                                                |
+| ------------------------- | ---------------------------------------------------- |
+| **Project Name**          | something like `your-project-api`                    |
+| **Root Directory**        | `backend`, and this one is not optional              |
+| **Framework Preset**      | **NestJS**                                           |
+| **Build and Output**      | leave every field empty, especially Output Directory |
+| **Environment Variables** | `FRONTEND_URL` = `http://localhost:4200` for now     |
+
+**Root Directory is the setting people miss.** Left at the repository root, Vercel reads the
+root `package.json`, which holds only Husky and commitlint and declares no framework. It then
+has nothing to build and fails looking for a `public/` folder. Setting it to `backend` is
+also what makes `backend/vercel.json` get read at all, since that file is resolved relative
+to the Root Directory.
+
+Deploy, then check it from your own terminal:
+
+```bash
+curl https://your-project-api.vercel.app/api/hello
+# {"message":"Welcome friend, hello from the NestJS API 👋"}
+```
+
+Mind the `/api`. The domain root returns **404** in production for the same reason it does
+locally, and that is still correct rather than broken.
+
+### 2. Deploy the frontend
+
+Hit **Add New Project** and import the **same repository** a second time:
+
+| Setting                   | Value                                                  |
+| ------------------------- | ------------------------------------------------------ |
+| **Project Name**          | something like `your-project-web`                      |
+| **Root Directory**        | `frontend`, again not optional                         |
+| **Framework Preset**      | **Next.js**                                            |
+| **Build and Output**      | leave every field empty                                |
+| **Environment Variables** | `BACKEND_URL` = the URL from step 1, no trailing slash |
+
+Deploy and open the site. You should see the same greeting you get locally, this time
+fetched across the internet.
+
+The home page is rendered on demand rather than at build time, so `BACKEND_URL` is read on
+every request. A wrong value shows up as the "Could not reach the API" message, not as a
+failed build.
+
+### 3. Close the loop
+
+The backend's `FRONTEND_URL` still says localhost. Set it to the frontend's production URL,
+then **redeploy the backend**: environment variables only apply to deployments created
+after the change, so editing one alone changes nothing.
+
+Today this is about correctness rather than function, since the page fetches server-side
+and no CORS check takes place. It starts mattering the moment you add your first
+client-side fetch.
+
+### From the CLI instead
+
+```bash
+npm i -g vercel
+cd backend && vercel link && vercel --prod     # then the same from frontend/
+```
+
+`vercel dev` runs an app the way production does, which helps when debugging something
+deployment-specific. It does not replace `npm run start:dev` and `npm run dev`, which stay
+the everyday commands.
+
+### Stopping every push from building both projects
+
+Two projects watching one repository means a backend-only commit rebuilds the frontend as
+well. Harmless, but it spends your build minutes. In each project, under **Settings** →
+**Git** → **Ignored Build Step**, pick `Custom` and enter:
+
+```bash
+git diff --quiet HEAD^ HEAD ./
+```
+
+`./` resolves against that project's Root Directory. Exit code 0 skips the build, and
+`--quiet` exits 0 precisely when nothing under that directory changed.
+
+### Deployment gotchas
+
+| Symptom                                              | Cause                                                                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `No Output Directory named "public" found`           | Vercel thinks the app is a static site. Either Root Directory is not `backend`, or the Framework Preset is not NestJS |
+| Deployed URL root returns 404                        | Correct. The global `api` prefix means the route is `/api/hello`                                                      |
+| Page says "Could not reach the API"                  | `BACKEND_URL` is unset, has a trailing slash, or points at a preview URL that no longer exists                        |
+| Changed an environment variable, nothing happened    | They apply to new deployments only. Redeploy                                                                          |
+| CORS errors once you add a client-side fetch         | `FRONTEND_URL` holds one origin, and every preview deployment gets a different URL                                    |
+| First request after a quiet spell is slow            | Cold start. Expected on a function; Fluid compute softens it but does not remove it                                   |
+| Build fails on the function size limit               | 250 MB per function. Check that build-only packages sit in `devDependencies`, not `dependencies`                      |
+| Deployment uses a different Node version than you do | `engines.node` is `>=20.9.0`, which Vercel resolves to the latest **24.x**, matching [`.nvmrc`](.nvmrc)               |
 
 ## Working with Claude Code
 

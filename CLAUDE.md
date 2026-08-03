@@ -205,6 +205,58 @@ A repo-wide `prettier --check` step exists but is **intentionally commented out*
 files predate the Prettier config and the step would fail immediately on a fresh clone.
 To enable it, run `npx prettier --write .` once, commit the result, then uncomment.
 
+## Deployment
+
+Both apps target Vercel's free Hobby plan as **two separate projects pointed at the same
+repository**, distinguished only by the Root Directory setting (`backend` and `frontend`).
+Step-by-step instructions live in `README.md` under "Deploying to Vercel"; what follows is
+the part that changes how you write code.
+
+**Neither app needed a code change.** Vercel locates the backend entrypoint by filename and
+`backend/src/main.ts` already matches its list, so `bootstrap()` and `app.listen()` stay as
+they are. The port argument is simply ignored in production. Do not add an `api/index.ts`
+Express-adapter handler or rewrite rules: that recipe predates first-class NestJS support and
+is no longer needed.
+
+**Each app carries a `vercel.json` holding exactly one setting**, `"framework"`, pinned to
+`nestjs` and `nextjs` respectively. These pin what Vercel would otherwise infer, and the
+backend one exists because inference actually failed: Vercel fell back to treating the API as
+a static site and the build died with `No Output Directory named "public" found`. The
+frontend pin is there for symmetry and to close off the same failure mode, not because it was
+observed there.
+
+The important caveat is that `vercel.json` is resolved **relative to the project's Root
+Directory**. A pin in `backend/vercel.json` is read only when that project's Root Directory
+is `backend`. Root Directory itself cannot be set from a config file, so it stays a dashboard
+setting and remains the single most common reason a deploy of this repo fails: left at the
+repository root, Vercel reads the root `package.json`, finds only Husky and commitlint, and
+concludes there is nothing to build.
+
+**The backend becomes a single Vercel Function, so its execution model differs from
+`npm run start:dev`.** One long-lived process locally, an on-demand function in production.
+This rules out a category of backend code that otherwise looks perfectly reasonable:
+
+- No state held in module or instance variables between requests, so no in-memory cache
+  and no in-memory session store.
+- No WebSockets, therefore no Nest gateways.
+- No `setInterval` schedulers, background workers or in-process queues. Scheduled work goes
+  through Vercel Cron, which is the one feature that does require a `vercel.json`.
+- No writes outside `/tmp`, so no local SQLite file and no uploads to disk.
+
+When a task needs any of the above, say so rather than writing code that passes locally and
+silently misbehaves once deployed.
+
+**CORS accepts exactly one origin.** `main.ts` passes `FRONTEND_URL` straight through to
+`enableCors`, so preview deployments, which get a fresh URL each time, are not covered.
+This is left as is on purpose: the only current frontend-to-backend call is server-side,
+where CORS never applies. It becomes a real problem with the first client-side fetch, and
+the fix at that point is to accept a list of origins rather than to hardcode a second one.
+
+**Environment variables come from project settings, not files.** `backend/.env` and
+`frontend/.env.local` are gitignored and do not exist on Vercel. `ConfigModule` still works
+because `ConfigService` reads `process.env`. Note that changing a variable in the dashboard
+does not affect existing deployments; it takes a redeploy.
+
 ## Not yet built
 
 Treat these as planned, not available. This section exists so you do not build on
