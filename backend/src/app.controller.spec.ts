@@ -17,7 +17,8 @@ describe('AppController', () => {
   describe('hello', () => {
     it('should return a hello message', () => {
       expect(appController.getHello()).toEqual({
-        message: 'Welcome friend, hello from the NestJS API 👋',
+        message:
+          'The backend is awake, caffeinated, and mildly suspicious of the frontend ☕',
       });
     });
   });
