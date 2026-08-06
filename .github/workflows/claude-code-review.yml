@@ -37,13 +37,14 @@ jobs:
             1. Read .claude/agents/linus-reviewer.md and adopt the persona.
             2. Gather context: `gh pr view` and `gh pr diff` for the PR number above.
             3. Write the review using the persona's "final consolidated verdict"
-               output format.
-            4. Post it as a single PR comment:
-               gh pr comment <number> --body "<review>"
+               output format and save it to /tmp/review.md with the Write tool.
+            4. Post it as a single PR comment with exactly this command shape
+               (a plain flag, no shell substitution, no heredoc):
+               gh pr comment <number> --body-file /tmp/review.md
 
             Post exactly ONE comment containing the whole review. Do not approve
             or request changes via `gh pr review`; the comment is the entire
             deliverable.
-          claude_args: '--allowed-tools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"'
+          claude_args: '--allowed-tools "Read,Grep,Glob,Write,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
