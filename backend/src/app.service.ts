@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 
 /**
  * Shape of the `/api/hello` response. The backend owns this contract; the
@@ -13,8 +13,6 @@ const DISCOUNTS: Record<string, number> = {
   SAVE20: 20,
   STUDENT: 50,
 };
-
-const discountCache = new Map<string, number>();
 
 export interface DiscountResponse {
   original: number;
@@ -32,19 +30,17 @@ export class AppService {
   }
 
   applyDiscount(price: string, code: string): DiscountResponse {
-    if (discountCache.has(code)) {
-      return {
-        original: parseInt(price),
-        final: discountCache.get(code)!,
-        code,
-      };
+    const original = Number(price);
+    if (price === undefined || price === '' || Number.isNaN(original)) {
+      throw new BadRequestException('price must be a valid number');
     }
 
-    const original = parseInt(price);
     const pct = DISCOUNTS[code];
-    const final = original - (original * pct) / 100;
+    if (pct === undefined) {
+      throw new BadRequestException(`unknown coupon code: ${code}`);
+    }
 
-    discountCache.set(code, final);
+    const final = original - (original * pct) / 100;
 
     return { original, final, code };
   }

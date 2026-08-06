@@ -26,6 +26,45 @@ describe('AppController (e2e)', () => {
     });
   });
 
+  describe('/api/discount (GET)', () => {
+    it('applies a known coupon code', () => {
+      return request(app.getHttpServer())
+        .get('/api/discount')
+        .query({ price: '100', code: 'SAVE10' })
+        .expect(200)
+        .expect({ original: 100, final: 90, code: 'SAVE10' });
+    });
+
+    it('computes each request from its own price', () => {
+      return request(app.getHttpServer())
+        .get('/api/discount')
+        .query({ price: '100', code: 'SAVE10' })
+        .expect(200)
+        .expect({ original: 100, final: 90, code: 'SAVE10' })
+        .then(() =>
+          request(app.getHttpServer())
+            .get('/api/discount')
+            .query({ price: '200', code: 'SAVE10' })
+            .expect(200)
+            .expect({ original: 200, final: 180, code: 'SAVE10' }),
+        );
+    });
+
+    it('rejects an unknown coupon code with 400', () => {
+      return request(app.getHttpServer())
+        .get('/api/discount')
+        .query({ price: '100', code: 'BOGUS' })
+        .expect(400);
+    });
+
+    it('rejects a missing price with 400', () => {
+      return request(app.getHttpServer())
+        .get('/api/discount')
+        .query({ code: 'SAVE10' })
+        .expect(400);
+    });
+  });
+
   afterEach(async () => {
     await app.close();
   });
