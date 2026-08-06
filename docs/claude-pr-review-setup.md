@@ -3,8 +3,9 @@
 This repo uses [Claude Code GitHub Actions](https://github.com/anthropics/claude-code-action)
 to review every pull request automatically. This guide walks you through setting up the
 same thing on **your own project repository**, and lists the four pitfalls we hit so you
-do not have to rediscover them. Every one of them produced a _green_ CI job and no
-review comment, so read them before you start debugging in circles.
+do not have to rediscover them. Apart from #2, which fails CI loudly, every one of them
+produced a _green_ CI job and no review comment, so read them before you start
+debugging in circles.
 
 ## What you get
 
